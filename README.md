@@ -10,8 +10,6 @@ Install directly from GitHub:
 pip install git+https://github.com/YOUR_USERNAME/kaggle-run.git
 ```
 
-# kaggle-run
-
 ## Install Kaggle
 
 ```bash
