@@ -1,0 +1,247 @@
+import json
+import re
+from pathlib import Path
+
+from .kaggle import KaggleClient
+from .launcher import create_launcher
+from .project import package_project
+
+
+class KaggleRunner:
+
+    def __init__(
+        self,
+        script,
+        script_args,
+        gpu,
+        timeout,
+        output,
+        download,
+    ):
+
+        self.script = Path(script).resolve()
+
+        self.script_args = script_args
+
+        self.gpu = gpu
+
+        self.timeout = timeout
+
+        self.output = Path(output)
+
+        self.download = download
+
+        self.kaggle = KaggleClient()
+
+    # -----------------------------------------------------
+    # Kernel naming
+    # -----------------------------------------------------
+
+    def create_kernel_id(
+        self,
+        project_dir,
+    ):
+
+        slug = project_dir.name.lower()
+
+        slug = slug.replace(
+            "_",
+            "-",
+        )
+
+        slug = slug.replace(
+            " ",
+            "-",
+        )
+
+        slug = re.sub(
+            r"[^a-z0-9-]",
+            "",
+            slug,
+        )
+
+        return f"kaggle-run-{slug}"
+
+    # -----------------------------------------------------
+    # Metadata
+    # -----------------------------------------------------
+
+    def create_metadata(
+        self,
+        kernel_id,
+    ):
+
+        return {
+            "id": (f"{self.kaggle.username}" f"/{kernel_id}"),
+            "title": kernel_id,
+            "code_file": ("__kaggle_run__.py"),
+            "language": "python",
+            "kernel_type": "script",
+            "is_private": True,
+            "enable_gpu": True,
+            "enable_internet": True,
+        }
+
+    # -----------------------------------------------------
+    # Write metadata
+    # -----------------------------------------------------
+
+    def write_metadata(
+        self,
+        staging_dir,
+        metadata,
+    ):
+
+        metadata_path = staging_dir / "kernel-metadata.json"
+
+        metadata_path.write_text(
+            json.dumps(
+                metadata,
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+
+        return metadata_path
+
+    # -----------------------------------------------------
+    # Find kernel after upload
+    # -----------------------------------------------------
+
+    def find_kernel(
+        self,
+        kernel_id,
+        retries=15,
+        delay=2,
+    ):
+
+        print()
+        print("Finding Kaggle kernel...")
+
+        kernel_ref = None
+
+        for _ in range(retries):
+
+            kernel_ref = self.kaggle.get_kernel_ref(kernel_id)
+
+            if kernel_ref:
+                break
+
+            import time
+
+            time.sleep(delay)
+
+        if not kernel_ref:
+
+            raise RuntimeError(f"Could not find kernel " f"'{kernel_id}'.")
+
+        print(f"Kernel: {kernel_ref}")
+
+        return kernel_ref
+
+    # -----------------------------------------------------
+    # Main workflow
+    # -----------------------------------------------------
+
+    def run(self):
+
+        # -----------------------------------------------
+        # Package local project
+        # -----------------------------------------------
+
+        project = package_project(self.script)
+
+        project_dir = project["project_dir"]
+
+        kernel_id = self.create_kernel_id(project_dir)
+
+        print()
+        print("======================================")
+        print(" Kaggle Remote GPU Runner")
+        print("======================================")
+        print(f"Project:    {project_dir}")
+        print(f"Script:     " f"{project['script_name']}")
+        print(f"GPU:        {self.gpu}")
+        print(f"Timeout:    {self.timeout}s")
+        print()
+
+        # -----------------------------------------------
+        # Create launcher
+        # -----------------------------------------------
+
+        launcher = create_launcher(
+            project=project,
+            script_args=self.script_args,
+        )
+
+        # -----------------------------------------------
+        # Create metadata
+        # -----------------------------------------------
+
+        metadata = self.create_metadata(kernel_id)
+
+        self.write_metadata(
+            project["temp_dir"],
+            metadata,
+        )
+
+        print()
+        print("Staging files:")
+
+        print("  __kaggle_run__.py")
+
+        print("  kernel-metadata.json")
+
+        archive_size = project["archive"].stat().st_size / 1024 / 1024
+
+        print(f"  project.tar.gz " f"({archive_size:.2f} MB)")
+
+        # -----------------------------------------------
+        # Upload
+        # -----------------------------------------------
+
+        self.kaggle.push(
+            staging_dir=project["temp_dir"],
+            gpu=self.gpu,
+            timeout=self.timeout,
+        )
+
+        # -----------------------------------------------
+        # Find uploaded kernel
+        # -----------------------------------------------
+
+        kernel_ref = self.find_kernel(kernel_id)
+
+        # -----------------------------------------------
+        # Wait for completion
+        # -----------------------------------------------
+
+        state = self.kaggle.wait_for_completion(kernel_ref)
+
+        # -----------------------------------------------
+        # Download outputs
+        # -----------------------------------------------
+
+        if self.download:
+
+            self.kaggle.download_output(
+                kernel_ref=kernel_ref,
+                output_dir=self.output,
+            )
+
+        # -----------------------------------------------
+        # Final result
+        # -----------------------------------------------
+
+        print()
+        print("======================================")
+        print(" Done")
+        print("======================================")
+
+        print(f"Status:  {state}")
+
+        if self.download:
+            print(f"Output:  " f"{self.output.resolve()}")
+
+        if state != "COMPLETE":
+            raise SystemExit(1)

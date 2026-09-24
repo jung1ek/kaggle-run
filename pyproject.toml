@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kaggle-run"
+version = "0.1.0"
+description = "Run local Python projects on Kaggle GPUs"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = [
+    "kaggle>=1.7.4.5",
+]
+
+[project.scripts]
+kaggle-run = "kaggle_run.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
