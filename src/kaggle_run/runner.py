@@ -1,3 +1,13 @@
+"""Kaggle runner for executing scripts on Kaggle's GPU platform.
+This module provides a high-level interface for packaging a local Python project,
+uploading it to Kaggle, executing it on their GPU platform, and downloading the outputs.
+The `KaggleRunner` class encapsulates the entire workflow, including packaging the project,
+creating a launcher script, generating metadata, uploading the project, monitoring its execution,
+and downloading the outputs. It leverages the `KaggleClient` class for interacting with
+Kaggle's command-line tool and the `create_launcher` function for generating the launcher script.
+The `run` method of the `KaggleRunner` class orchestrates the entire process, providing a seamless experience for running local Python projects on Kaggle's GPU platform.
+"""
+
 import json
 import re
 from pathlib import Path

@@ -1,3 +1,14 @@
+"""
+This module provides functionality to package a Kaggle project for submission.
+The project is packaged into a compressed archive, excluding unnecessary files and directories.
+The packaged project can then be uploaded to Kaggle for execution on their GPU platform.
+The module defines a set of excluded names and path parts to filter out files and directories that should not be included in the Kaggle project archive.
+The main function, `package_project`, takes a Python script as input and creates a compressed archive of the project containing that script.
+The archive is created in a temporary directory, and the function returns metadata about the packaged project, including the project directory, script name, temporary directory, and archive path.
+The module also includes a helper function, `_should_exclude`, to determine whether a file or directory should be excluded from the archive based on its name or path parts.
+Additionally, the `_tar_filter` function is used to apply additional filtering when adding files to the archive recursively.
+"""
+
 import tarfile
 import tempfile
 from pathlib import Path

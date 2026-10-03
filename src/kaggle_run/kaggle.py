@@ -1,3 +1,10 @@
+"""
+Kaggle client for running kernels on Kaggle's GPU platform.
+This module provides a simple interface for interacting with Kaggle's
+command-line tool to manage kernels, including uploading projects,
+monitoring their status, and downloading outputs.
+"""
+
 import json
 import os
 import subprocess

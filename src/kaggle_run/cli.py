@@ -1,3 +1,13 @@
+"""Command-line interface for running local Python projects on Kaggle's GPU platform.
+This module provides a command-line interface (CLI) for executing local Python projects on Kaggle's
+GPU platform. It allows users to specify a Python script, along with any required arguments, and run the project on Kaggle's infrastructure.
+The CLI is built using the `argparse` module, which provides a convenient way to define
+command-line arguments and options. The CLI accepts various parameters, including the script to execute, script arguments, GPU type, timeout duration, output directory, and an option to skip downloading outputs.
+The main function of the CLI is to parse the command-line arguments, create an instance of the
+`KaggleRunner` class, and invoke its `run` method to execute the project on Kaggle's GPU platform.
+The CLI can be executed directly from the command line, allowing users to easily run their local Python projects on Kaggle without the need for manual packaging or uploading.
+"""
+
 import argparse
 
 from .runner import KaggleRunner
