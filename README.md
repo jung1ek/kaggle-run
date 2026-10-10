@@ -7,7 +7,7 @@ Run a local Python project on a Kaggle GPU from the terminal.
 Install directly from GitHub:
 
 ```bash
-pip install git+https://github.com/YOUR_USERNAME/kaggle-run.git
+pip install git+https://github.com/jung1ek/kaggle-run.git
 ```
 
 ## Install Kaggle
