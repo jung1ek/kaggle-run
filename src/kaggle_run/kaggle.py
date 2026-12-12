@@ -135,18 +135,18 @@ class KaggleClient:
             return None
 
         # Prefer exact title/slug match to avoid picking wrong kernel.
+        search_lower = search.lower()
         for item in data:
             ref = item.get("ref") or item.get("id") or item.get("kernelRef")
             title = (item.get("title") or "").strip().lower()
-            if title == search.lower() and ref:
+            if ref and title == search_lower:
                 return ref
         for item in data:
             ref = item.get("ref") or item.get("id") or item.get("kernelRef")
-            if ref and str(ref).rstrip("/").endswith("/" + search):
+            if ref and str(ref).rstrip("/").lower().endswith("/" + search_lower):
                 return ref
 
-        first = data[0]
-        return first.get("ref") or first.get("id") or first.get("kernelRef")
+        return None
 
     # -----------------------------------------------------
     # Kernel status
