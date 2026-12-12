@@ -63,9 +63,71 @@ def build_parser():
     return parser
 
 
+def _extract_runner_flags(args):
+    """
+    argparse.REMAINDER captures runner flags placed after the script.
+    Pull out known runner flags for convenience while preserving unknown args.
+    """
+    script_args = list(args.script_args)
+    if script_args[:1] == ["--"]:
+        script_args = script_args[1:]
+
+    i = 0
+    kept = []
+    while i < len(script_args):
+        tok = script_args[i]
+        if tok == "--cpu":
+            args.cpu = True
+            i += 1
+            continue
+        if tok == "--no-download":
+            args.no_download = True
+            i += 1
+            continue
+        if tok == "--gpu":
+            if i + 1 < len(script_args):
+                args.gpu = script_args[i + 1]
+                i += 2
+            else:
+                i += 1
+            continue
+        if tok.startswith("--gpu="):
+            args.gpu = tok.split("=", 1)[1]
+            i += 1
+            continue
+        if tok == "--timeout":
+            if i + 1 < len(script_args):
+                args.timeout = int(script_args[i + 1])
+                i += 2
+            else:
+                i += 1
+            continue
+        if tok.startswith("--timeout="):
+            args.timeout = int(tok.split("=", 1)[1])
+            i += 1
+            continue
+        if tok == "--output":
+            if i + 1 < len(script_args):
+                args.output = script_args[i + 1]
+                i += 2
+            else:
+                i += 1
+            continue
+        if tok.startswith("--output="):
+            args.output = tok.split("=", 1)[1]
+            i += 1
+            continue
+        kept.append(tok)
+        i += 1
+
+    args.script_args = kept
+    return args
+
+
 def main():
     parser = build_parser()
     args = parser.parse_args()
+    args = _extract_runner_flags(args)
 
     runner = KaggleRunner(
         script=args.script,

@@ -10,6 +10,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -222,15 +223,16 @@ class KaggleClient:
     def follow_logs(
         self,
         kernel_ref,
+        stop_event=None,
     ):
 
         print()
         print("======================================")
-        print(" Kaggle GPU logs")
+        print(" Kaggle logs")
         print("======================================")
         print()
 
-        return subprocess.Popen(
+        command = self._resolve_command(
             [
                 "kaggle",
                 "kernels",
@@ -239,6 +241,52 @@ class KaggleClient:
                 "--follow",
             ]
         )
+
+        def _run():
+            delay = 2
+            while not (stop_event and stop_event.is_set()):
+                try:
+                    proc = subprocess.Popen(
+                        command,
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.STDOUT,
+                        text=True,
+                        bufsize=1,
+                    )
+                except Exception:
+                    time.sleep(delay)
+                    delay = min(delay * 2, 15)
+                    continue
+                try:
+                    assert proc.stdout is not None
+                    for line in proc.stdout:
+                        if stop_event and stop_event.is_set():
+                            break
+                        if (
+                            "400 Client Error" in line
+                            and "kernels/logs/stream" in line
+                        ):
+                            # Logs stream may be unavailable until the kernel starts.
+                            continue
+                        print(line, end="", flush=True)
+                finally:
+                    if proc.poll() is None:
+                        proc.terminate()
+                        try:
+                            proc.wait(timeout=2)
+                        except subprocess.TimeoutExpired:
+                            proc.kill()
+                    else:
+                        proc.wait()
+                if stop_event and stop_event.is_set():
+                    break
+                # Logs endpoint often returns 400 until run starts; retry quietly.
+                time.sleep(delay)
+                delay = min(delay * 2, 15)
+
+        thread = threading.Thread(target=_run, daemon=True)
+        thread.start()
+        return thread
 
     # -----------------------------------------------------
     # Wait for completion
@@ -250,7 +298,8 @@ class KaggleClient:
         interval=10,
     ):
 
-        log_process = self.follow_logs(kernel_ref)
+        stop_event = threading.Event()
+        log_thread = self.follow_logs(kernel_ref, stop_event=stop_event)
 
         state = "UNKNOWN"
 
@@ -267,8 +316,8 @@ class KaggleClient:
 
         finally:
 
-            if log_process.poll() is None:
-                log_process.terminate()
+            stop_event.set()
+            log_thread.join(timeout=5)
 
         print()
         print("======================================")

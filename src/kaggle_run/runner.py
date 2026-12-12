@@ -129,29 +129,28 @@ class KaggleRunner:
         delay=2,
     ):
 
+        # The ref is deterministic from metadata; prefer it to avoid search-index lag.
+        expected_ref = f"{self.kaggle.username}/{kernel_id}"
+
         print()
         print("Finding Kaggle kernel...")
 
-        kernel_ref = None
+        import time
 
         for _ in range(retries):
-
             kernel_ref = self.kaggle.get_kernel_ref(kernel_id)
-
             if kernel_ref:
-                break
-
-            import time
-
+                print(f"Kernel: {kernel_ref}")
+                return kernel_ref
+            # Fallback: accept the deterministic ref once status is queryable.
+            status = self.kaggle.get_status(expected_ref)
+            if status != "UNKNOWN":
+                print(f"Kernel: {expected_ref}")
+                return expected_ref
             time.sleep(delay)
 
-        if not kernel_ref:
-
-            raise RuntimeError(f"Could not find kernel " f"'{kernel_id}'.")
-
-        print(f"Kernel: {kernel_ref}")
-
-        return kernel_ref
+        print(f"Kernel: {expected_ref}")
+        return expected_ref
 
     # -----------------------------------------------------
     # Main workflow
