@@ -215,11 +215,15 @@ class KaggleClient:
         result = self.run(
             command,
             check=False,
+            capture=True,
         )
+        output = ((result.stdout or "") + (result.stderr or "")).strip()
+        if output:
+            print(output, flush=True)
 
         if result.returncode != 0:
-
-            raise RuntimeError("Kaggle upload failed.")
+            detail = output.splitlines()[-1] if output else "unknown error"
+            raise RuntimeError(f"Kaggle upload failed: {detail}")
 
     # -----------------------------------------------------
     # Follow logs

@@ -82,18 +82,20 @@ class KaggleRunner:
     ):
 
         metadata = {
-            "id": (f"{self.kaggle.username}" f"/{kernel_id}"),
+            "id": f"{self.kaggle.username}/{kernel_id}",
             "title": kernel_id,
-            "code_file": ("__kaggle_run__.py"),
+            "code_file": "__kaggle_run__.py",
             "language": "python",
             "kernel_type": "script",
-            "is_private": True,
-            "enable_internet": True,
+            "is_private": "true",
+            "enable_gpu": "true" if self.gpu else "false",
+            "enable_tpu": "false",
+            "enable_internet": "true",
+            "dataset_sources": [],
+            "competition_sources": [],
+            "kernel_sources": [],
+            "model_sources": [],
         }
-        if self.gpu:
-            metadata["enable_gpu"] = True
-            # Legacy field kept for compatibility with older Kaggle metadata expectations.
-            metadata["enable_tpu"] = False
         return metadata
 
     # -----------------------------------------------------
