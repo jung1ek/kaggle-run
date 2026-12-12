@@ -1,16 +1,15 @@
 """Kaggle launcher script generator.
 This module provides functionality to create a launcher script that can be executed on Kaggle's GPU platform
-to run a local Python project. The launcher script reconstructs the project from a base64-encoded archive, installs dependencies, and executes the specified training script with provided arguments.
+to run a local Python project. The launcher script reconstructs the project from an uploaded archive, installs dependencies, and executes the specified training script with provided arguments.
 The launcher script is generated based on the provided project metadata and script arguments.
 The generated launcher script is intended to be executed in the Kaggle environment, where it will:
-1. Decode the base64-encoded project archive.
+1. Read the uploaded project archive.
 2. Extract the project files to the working directory.
 3. Install any dependencies specified in a requirements.txt file.
 4. Execute the specified training script with the provided arguments.
 The launcher script is created in a temporary directory and can be used to run the project on Kaggle's GPU platform.
 """
 
-import base64
 from pathlib import Path
 
 
@@ -21,18 +20,14 @@ def create_launcher(
     """
     Create the Kaggle launcher script.
 
-    The launcher contains the compressed local project
-    encoded as base64.
+    The project archive is uploaded alongside the launcher
+    to avoid embedding large binaries in source code.
     """
 
-    archive_path = project["archive"]
     temp_dir = project["temp_dir"]
     script_name = project["script_name"]
 
-    archive_b64 = base64.b64encode(archive_path.read_bytes()).decode("ascii")
-
     launcher_code = generate_launcher_code(
-        archive_b64=archive_b64,
         script_name=script_name,
         script_args=script_args,
     )
@@ -48,7 +43,6 @@ def create_launcher(
 
 
 def generate_launcher_code(
-    archive_b64,
     script_name,
     script_args,
 ):
@@ -57,15 +51,11 @@ def generate_launcher_code(
     """
 
     return f"""\
-import base64
-import io
 import subprocess
 import sys
 import tarfile
 from pathlib import Path
 
-
-ARCHIVE = {archive_b64!r}
 
 WORKDIR = Path("/kaggle/working")
 
@@ -82,7 +72,7 @@ def print_header(title):
     print()
 
 
-print_header("Kaggle Remote GPU Runner")
+print_header("Kaggle Remote Runner")
 
 
 # ---------------------------------------------------------
@@ -92,15 +82,24 @@ print_header("Kaggle Remote GPU Runner")
 print("Reconstructing local project...")
 print()
 
-archive = base64.b64decode(
-    ARCHIVE
-)
+candidates = [
+    Path(__file__).resolve().parent / "project.tar.gz",
+    Path.cwd() / "project.tar.gz",
+    Path("/kaggle/working/project.tar.gz"),
+]
+archive_path = next((p for p in candidates if p.exists()), None)
+if archive_path is None:
+    print("ERROR: project archive not found.")
+    print("Searched:")
+    for p in candidates:
+        print(" ", p)
+    print("CWD contents:")
+    for path in Path.cwd().iterdir():
+        print(" ", path)
+    raise SystemExit(2)
+print("Archive:", archive_path)
 
-with tarfile.open(
-    fileobj=io.BytesIO(archive),
-    mode="r:gz",
-) as tar:
-
+with tarfile.open(archive_path, mode="r:gz") as tar:
     try:
         tar.extractall(WORKDIR, filter="data")
     except TypeError:
