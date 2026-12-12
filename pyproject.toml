@@ -7,9 +7,10 @@ name = "kaggle-run"
 version = "0.1.0"
 description = "Run local Python projects on Kaggle GPUs"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.12"
 dependencies = [
-    "kaggle>=1.7.4.5",
+    "kaggle>=2.2.5",
+    "six>=1.17.0"
 ]
 
 [project.scripts]
