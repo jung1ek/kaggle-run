@@ -101,7 +101,10 @@ with tarfile.open(
     mode="r:gz",
 ) as tar:
 
-    tar.extractall(WORKDIR)
+    try:
+        tar.extractall(WORKDIR, filter="data")
+    except TypeError:
+        tar.extractall(WORKDIR)
 
 
 script = WORKDIR / SCRIPT_NAME

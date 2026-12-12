@@ -62,13 +62,15 @@ class KaggleClient:
         *,
         check=True,
         capture=False,
+        echo=True,
     ):
         command = self._resolve_command(command)
-        print(
-            "+",
-            " ".join(map(str, command)),
-            flush=True,
-        )
+        if echo:
+            print(
+                "+",
+                " ".join(map(str, command)),
+                flush=True,
+            )
 
         return subprocess.run(
             command,
@@ -153,6 +155,8 @@ class KaggleClient:
     def get_status(
         self,
         kernel_ref,
+        *,
+        quiet=False,
     ):
         result = self.run(
             [
@@ -163,11 +167,12 @@ class KaggleClient:
             ],
             check=False,
             capture=True,
+            echo=not quiet,
         )
 
         output = (result.stdout + result.stderr).strip()
 
-        if output:
+        if output and not quiet:
             print(output, flush=True)
 
         marker = "KernelWorkerStatus."
@@ -307,12 +312,16 @@ class KaggleClient:
         log_thread = self.follow_logs(kernel_ref, stop_event=stop_event)
 
         state = "UNKNOWN"
+        last_state = None
 
         try:
 
             while True:
 
-                state = self.get_status(kernel_ref)
+                state = self.get_status(kernel_ref, quiet=True)
+                if state != "UNKNOWN" and state != last_state:
+                    print(f"Status: {state}", flush=True)
+                    last_state = state
 
                 if state in TERMINAL_STATES:
                     break

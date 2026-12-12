@@ -143,7 +143,7 @@ class KaggleRunner:
                 print(f"Kernel: {kernel_ref}")
                 return kernel_ref
             # Fallback: accept the deterministic ref once status is queryable.
-            status = self.kaggle.get_status(expected_ref)
+            status = self.kaggle.get_status(expected_ref, quiet=True)
             if status != "UNKNOWN":
                 print(f"Kernel: {expected_ref}")
                 return expected_ref
