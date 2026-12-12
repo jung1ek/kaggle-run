@@ -244,6 +244,7 @@ class KaggleClient:
 
         def _run():
             delay = 2
+            printed_any = False
             while not (stop_event and stop_event.is_set()):
                 try:
                     proc = subprocess.Popen(
@@ -268,6 +269,7 @@ class KaggleClient:
                         ):
                             # Logs stream may be unavailable until the kernel starts.
                             continue
+                        printed_any = True
                         print(line, end="", flush=True)
                 finally:
                     if proc.poll() is None:
@@ -279,6 +281,9 @@ class KaggleClient:
                     else:
                         proc.wait()
                 if stop_event and stop_event.is_set():
+                    break
+                # If we already streamed logs, don't replay the whole log again.
+                if printed_any:
                     break
                 # Logs endpoint often returns 400 until run starts; retry quietly.
                 time.sleep(delay)
