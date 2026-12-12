@@ -7,8 +7,11 @@ monitoring their status, and downloading outputs.
 
 import json
 import os
+import shutil
 import subprocess
+import sys
 import time
+from pathlib import Path
 
 TERMINAL_STATES = {
     "COMPLETE",
@@ -34,6 +37,24 @@ class KaggleClient:
     # Generic command runner
     # -----------------------------------------------------
 
+    def _resolve_command(self, command):
+        cmd = list(command)
+        if not cmd:
+            return cmd
+        exe = cmd[0]
+        if os.path.isabs(exe) or os.sep in exe:
+            return cmd
+        resolved = shutil.which(exe)
+        if resolved:
+            cmd[0] = resolved
+            return cmd
+        # When running via an installed entrypoint, the kaggle CLI is often in the same venv bin.
+        if exe == "kaggle":
+            candidate = Path(sys.executable).with_name("kaggle")
+            if candidate.exists():
+                cmd[0] = str(candidate)
+        return cmd
+
     def run(
         self,
         command,
@@ -41,6 +62,7 @@ class KaggleClient:
         check=True,
         capture=False,
     ):
+        command = self._resolve_command(command)
         print(
             "+",
             " ".join(map(str, command)),
@@ -57,6 +79,26 @@ class KaggleClient:
     # -----------------------------------------------------
     # Find kernel
     # -----------------------------------------------------
+
+    def _parse_json_output(self, stdout):
+        text = (stdout or "").strip()
+        if not text:
+            return None
+        try:
+            return json.loads(text)
+        except json.JSONDecodeError:
+            pass
+
+        # Kaggle CLI may print warnings before JSON.
+        for start_char, end_char in (("[", "]"), ("{", "}")):
+            start = text.find(start_char)
+            end = text.rfind(end_char)
+            if start != -1 and end != -1 and end > start:
+                try:
+                    return json.loads(text[start : end + 1])
+                except json.JSONDecodeError:
+                    continue
+        return None
 
     def get_kernel_ref(
         self,
@@ -80,16 +122,28 @@ class KaggleClient:
         if result.returncode != 0:
             return None
 
-        try:
-            data = json.loads(result.stdout)
-
-        except json.JSONDecodeError:
-            return None
-
+        data = self._parse_json_output(result.stdout)
         if not data:
             return None
+        if isinstance(data, dict):
+            # Some CLI versions may wrap results.
+            data = data.get("kernels") or data.get("items") or []
+        if not isinstance(data, list) or not data:
+            return None
 
-        return data[0].get("ref") or data[0].get("id")
+        # Prefer exact title/slug match to avoid picking wrong kernel.
+        for item in data:
+            ref = item.get("ref") or item.get("id") or item.get("kernelRef")
+            title = (item.get("title") or "").strip().lower()
+            if title == search.lower() and ref:
+                return ref
+        for item in data:
+            ref = item.get("ref") or item.get("id") or item.get("kernelRef")
+            if ref and str(ref).rstrip("/").endswith("/" + search):
+                return ref
+
+        first = data[0]
+        return first.get("ref") or first.get("id") or first.get("kernelRef")
 
     # -----------------------------------------------------
     # Kernel status
@@ -140,18 +194,20 @@ class KaggleClient:
         print("Uploading project to Kaggle...")
         print()
 
+        command = [
+            "kaggle",
+            "kernels",
+            "push",
+            "-p",
+            str(staging_dir),
+            "--timeout",
+            str(timeout),
+        ]
+        if gpu:
+            command.extend(["--accelerator", gpu])
+
         result = self.run(
-            [
-                "kaggle",
-                "kernels",
-                "push",
-                "-p",
-                str(staging_dir),
-                "--accelerator",
-                gpu,
-                "--timeout",
-                str(timeout),
-            ],
+            command,
             check=False,
         )
 

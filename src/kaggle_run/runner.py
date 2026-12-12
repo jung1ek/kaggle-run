@@ -81,16 +81,20 @@ class KaggleRunner:
         kernel_id,
     ):
 
-        return {
+        metadata = {
             "id": (f"{self.kaggle.username}" f"/{kernel_id}"),
             "title": kernel_id,
             "code_file": ("__kaggle_run__.py"),
             "language": "python",
             "kernel_type": "script",
             "is_private": True,
-            "enable_gpu": True,
             "enable_internet": True,
         }
+        if self.gpu:
+            metadata["enable_gpu"] = True
+            # Legacy field kept for compatibility with older Kaggle metadata expectations.
+            metadata["enable_tpu"] = False
+        return metadata
 
     # -----------------------------------------------------
     # Write metadata
@@ -167,11 +171,11 @@ class KaggleRunner:
 
         print()
         print("======================================")
-        print(" Kaggle Remote GPU Runner")
+        print(" Kaggle Remote Runner")
         print("======================================")
         print(f"Project:    {project_dir}")
         print(f"Script:     " f"{project['script_name']}")
-        print(f"GPU:        {self.gpu}")
+        print(f"Accel:      {self.gpu or 'CPU'}")
         print(f"Timeout:    {self.timeout}s")
         print()
 

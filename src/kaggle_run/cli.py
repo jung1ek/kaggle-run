@@ -32,7 +32,13 @@ def build_parser():
     parser.add_argument(
         "--gpu",
         default="NvidiaTeslaT4",
-        help="Kaggle accelerator",
+        help="Kaggle accelerator (default: NvidiaTeslaT4)",
+    )
+
+    parser.add_argument(
+        "--cpu",
+        action="store_true",
+        help="Run on CPU (disables GPU accelerator)",
     )
 
     parser.add_argument(
@@ -64,7 +70,7 @@ def main():
     runner = KaggleRunner(
         script=args.script,
         script_args=args.script_args,
-        gpu=args.gpu,
+        gpu=None if args.cpu else args.gpu,
         timeout=args.timeout,
         output=args.output,
         download=not args.no_download,
