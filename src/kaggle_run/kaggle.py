@@ -315,6 +315,25 @@ class KaggleClient:
     # Follow logs
     # -----------------------------------------------------
 
+    def _is_benign_log_line(self, line):
+        stripped = line.strip()
+        if not stripped:
+            return False
+        # Transient log-stream error before the kernel starts.
+        if (
+            "400 Client Error" in line
+            and "kernels/logs/stream" in line
+        ):
+            return True
+        # Warnings emitted by Kaggle's bundled mistune/nbconvert, not our code.
+        if "SyntaxWarning: invalid escape sequence" in line:
+            return True
+        if "cells[i][c] = re.sub" in line:
+            return True
+        if "text = re.sub(r'_', '\\_', text)" in line:
+            return True
+        return False
+
     def follow_logs(
         self,
         kernel_ref,
@@ -358,11 +377,7 @@ class KaggleClient:
                     for line in proc.stdout:
                         if stop_event and stop_event.is_set():
                             break
-                        if (
-                            "400 Client Error" in line
-                            and "kernels/logs/stream" in line
-                        ):
-                            # Logs stream may be unavailable until the kernel starts.
+                        if self._is_benign_log_line(line):
                             continue
                         printed_any = True
                         print(line, end="", flush=True)
