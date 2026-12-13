@@ -225,6 +225,92 @@ class KaggleClient:
             detail = output.splitlines()[-1] if output else "unknown error"
             raise RuntimeError(f"Kaggle upload failed: {detail}")
 
+    def _dataset_create_conflict(self, output):
+        combined = (output or "").lower()
+        return (
+            "already in use" in combined
+            or "already exists" in combined
+            or "creation error" in combined
+            or "409" in combined
+        )
+
+    def _wait_dataset_ready(self, slug, timeout=300, interval=5):
+        import time as _time
+
+        deadline = _time.time() + timeout
+        while _time.time() < deadline:
+            result = self.run(
+                ["kaggle", "datasets", "status", slug],
+                check=False,
+                capture=True,
+                echo=False,
+            )
+            output = ((result.stdout or "") + (result.stderr or "")).strip()
+            lowered = output.lower()
+            if "ready" in lowered:
+                return
+            _time.sleep(interval)
+
+    def push_dataset(self, dataset_dir, slug):
+        print()
+        print(f"Uploading project dataset ({slug})...")
+        print()
+
+        result = self.run(
+            [
+                "kaggle",
+                "datasets",
+                "create",
+                "-p",
+                str(dataset_dir),
+                "-r",
+                "zip",
+                "-q",
+            ],
+            check=False,
+            capture=True,
+        )
+        output = ((result.stdout or "") + (result.stderr or "")).strip()
+
+        if result.returncode == 0 and not self._dataset_create_conflict(output):
+            if output:
+                print(output, flush=True)
+            self._wait_dataset_ready(slug)
+            return
+
+        # Dataset already exists (Kaggle sometimes exits 0 on slug conflict);
+        # upload a new version instead.
+        if self._dataset_create_conflict(output):
+            result = self.run(
+                [
+                    "kaggle",
+                    "datasets",
+                    "version",
+                    "-p",
+                    str(dataset_dir),
+                    "-m",
+                    "Update project archive",
+                    "-r",
+                    "zip",
+                    "-q",
+                ],
+                check=False,
+                capture=True,
+            )
+            output = ((result.stdout or "") + (result.stderr or "")).strip()
+            if output:
+                print(output, flush=True)
+            if result.returncode != 0:
+                detail = output.splitlines()[-1] if output else "unknown error"
+                raise RuntimeError(f"Kaggle dataset upload failed: {detail}")
+            self._wait_dataset_ready(slug)
+            return
+
+        if output:
+            print(output, flush=True)
+        detail = output.splitlines()[-1] if output else "unknown error"
+        raise RuntimeError(f"Kaggle dataset upload failed: {detail}")
+
     # -----------------------------------------------------
     # Follow logs
     # -----------------------------------------------------

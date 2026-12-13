@@ -51,6 +51,7 @@ def generate_launcher_code(
     """
 
     return f"""\
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -87,23 +88,55 @@ candidates = [
     Path.cwd() / "project.tar.gz",
     Path("/kaggle/working/project.tar.gz"),
 ]
-archive_path = next((p for p in candidates if p.exists()), None)
-if archive_path is None:
-    print("ERROR: project archive not found.")
-    print("Searched:")
-    for p in candidates:
-        print(" ", p)
-    print("CWD contents:")
-    for path in Path.cwd().iterdir():
-        print(" ", path)
-    raise SystemExit(2)
-print("Archive:", archive_path)
+# Kaggle kernels only bundle the code file; large projects are mounted as a dataset.
+input_root = Path("/kaggle/input")
+if input_root.exists():
+    candidates.extend(sorted(input_root.glob("*/project.tar.gz")))
+    candidates.extend(sorted(input_root.glob("**/project.tar.gz")))
 
-with tarfile.open(archive_path, mode="r:gz") as tar:
-    try:
-        tar.extractall(WORKDIR, filter="data")
-    except TypeError:
-        tar.extractall(WORKDIR)
+seen = set()
+uniq = []
+for p in candidates:
+    if p not in seen:
+        uniq.append(p)
+        seen.add(p)
+archive_path = next((p for p in uniq if p.exists()), None)
+
+if archive_path is not None:
+
+    print("Archive:", archive_path)
+
+    with tarfile.open(archive_path, mode="r:gz") as tar:
+        try:
+            tar.extractall(WORKDIR, filter="data")
+        except TypeError:
+            tar.extractall(WORKDIR)
+
+else:
+
+    # Kaggle may auto-extract dataset archives, leaving raw project files.
+    source_dir = None
+
+    if input_root.exists():
+        matches = sorted(input_root.rglob(SCRIPT_NAME))
+        if matches:
+            source_dir = matches[0].parent
+
+    if source_dir is None:
+        print("ERROR: project files not found.")
+        print("Searched for archive:")
+        for p in uniq:
+            print(" ", p)
+        if input_root.exists():
+            print("/kaggle/input contents:")
+            for path in input_root.rglob("*"):
+                print(" ", path)
+        raise SystemExit(2)
+
+    print("Using extracted project:", source_dir)
+
+    WORKDIR.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(source_dir, WORKDIR, dirs_exist_ok=True)
 
 
 script = WORKDIR / SCRIPT_NAME

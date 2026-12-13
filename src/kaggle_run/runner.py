@@ -79,6 +79,7 @@ class KaggleRunner:
     def create_metadata(
         self,
         kernel_id,
+        dataset_sources=None,
     ):
 
         metadata = {
@@ -91,7 +92,7 @@ class KaggleRunner:
             "enable_gpu": "true" if self.gpu else "false",
             "enable_tpu": "false",
             "enable_internet": "true",
-            "dataset_sources": [],
+            "dataset_sources": list(dataset_sources or []),
             "competition_sources": [],
             "kernel_sources": [],
             "model_sources": [],
@@ -158,6 +159,26 @@ class KaggleRunner:
     # Main workflow
     # -----------------------------------------------------
 
+    def create_dataset_metadata(self, dataset_id, title):
+        return {
+            "title": title,
+            "id": dataset_id,
+            "licenses": [{"name": "CC0-1.0"}],
+        }
+
+    def prepare_dataset_staging(self, project, kernel_id):
+        dataset_dir = project["temp_dir"] / "dataset"
+        dataset_dir.mkdir(parents=True, exist_ok=True)
+        (dataset_dir / "project.tar.gz").write_bytes(project["archive"].read_bytes())
+        dataset_id = f"{self.kaggle.username}/{kernel_id}-data"
+        dataset_title = f"{kernel_id}-data"
+        metadata = self.create_dataset_metadata(dataset_id, dataset_title)
+        (dataset_dir / "dataset-metadata.json").write_text(
+            json.dumps(metadata, indent=2),
+            encoding="utf-8",
+        )
+        return dataset_dir, dataset_id
+
     def run(self):
 
         # -----------------------------------------------
@@ -184,16 +205,31 @@ class KaggleRunner:
         # Create launcher
         # -----------------------------------------------
 
-        launcher = create_launcher(
+        create_launcher(
             project=project,
             script_args=self.script_args,
         )
+
+        archive_size = project["archive"].stat().st_size / 1024 / 1024
+        dataset_sources = []
+        dataset_dir, dataset_id = self.prepare_dataset_staging(project, kernel_id)
+        self.kaggle.push_dataset(dataset_dir, dataset_id)
+        dataset_sources = [dataset_id]
+        # Keep kernel push small; project archive is mounted via dataset.
+        if project["archive"].exists():
+            project["archive"].unlink()
+        print()
+        print("Using dataset-backed project archive:")
+        print(f"  {dataset_id}")
 
         # -----------------------------------------------
         # Create metadata
         # -----------------------------------------------
 
-        metadata = self.create_metadata(kernel_id)
+        metadata = self.create_metadata(
+            kernel_id,
+            dataset_sources=dataset_sources,
+        )
 
         self.write_metadata(
             project["temp_dir"],
@@ -204,12 +240,11 @@ class KaggleRunner:
         print("Staging files:")
 
         print("  __kaggle_run__.py")
-
         print("  kernel-metadata.json")
-
-        archive_size = project["archive"].stat().st_size / 1024 / 1024
-
-        print(f"  project.tar.gz " f"({archive_size:.2f} MB)")
+        if dataset_sources:
+            print("  project.tar.gz (uploaded as dataset)")
+        else:
+            print(f"  project.tar.gz " f"({archive_size:.2f} MB)")
 
         # -----------------------------------------------
         # Upload
